@@ -18,7 +18,7 @@ AUG_SUFFIXES = ["_Flip", "_Rotate", "_Skew", "_Shear", "_Crop", "_Distortion", "
 
 
 def extract_features(img_path: Path):
-    
+    """Извлекает вектор признаков из изображения."""
     img_bgr = cv2.imread(str(img_path))
     if img_bgr is None:
         return None
@@ -59,7 +59,7 @@ def extract_features(img_path: Path):
 
 
 def collect_dataset(source_path: Path, augment: bool = True):
-    
+
     X, y = [], []
 
     class_dirs = [d for d in source_path.iterdir() if d.is_dir()]
@@ -95,7 +95,7 @@ def collect_dataset(source_path: Path, augment: bool = True):
                             y.append(class_dir.name)
                         tmp.unlink(missing_ok=True)
                 except Exception as e:
-                    print(f"Аугментация {img_path.name}: {e}")
+                    print(f"    [warning] Аугментация {img_path.name}: {e}")
 
     return np.array(X), np.array(y)
 
@@ -126,20 +126,20 @@ def save_augmented_to_zip(source_path: Path, zip_path: Path):
                 except Exception as e:
                     print(f"  [warning] {img_path.name}: {e}")
 
-    print(f"ZIP сохранён: {zip_path}")
+    print(f"  [ok] ZIP сохранён: {zip_path}")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Обучение классификатора болезней листьев.")
     parser.add_argument("source_dir", help="Папка с подкаталогами-классами")
-    parser.add_argument("--model-out", default="leaf_model.pkl", help="Путь для сохранения модели")
-    parser.add_argument("--zip-out", default="augmented_dataset.zip", help="Путь для ZIP-архива")
+    parser.add_argument("--model-out", default=None, help="Путь для сохранения модели (по умолчанию <папка>_model.pkl)")
+    parser.add_argument("--zip-out", default=None, help="Путь для ZIP-архива (по умолчанию <папка>_augmented.zip)")
     parser.add_argument("--no-augment", action="store_true", help="Не использовать аугментацию при обучении")
     args = parser.parse_args()
 
     source_path = Path(args.source_dir).expanduser().resolve()
     if not source_path.is_dir():
-        print(f"Не найден каталог: {source_path}", file=sys.stderr)
+        print(f"[error] Не найден каталог: {source_path}", file=sys.stderr)
         sys.exit(1)
 
     print(f"\nИзвлечение признаков из: {source_path}")
@@ -150,7 +150,7 @@ def main():
         sys.exit(1)
 
     if len(X) == 0:
-        print("Не удалось извлечь признаки ни из одного изображения.", file=sys.stderr)
+        print("[error] Не удалось извлечь признаки ни из одного изображения.", file=sys.stderr)
         sys.exit(1)
 
     print(f"\nВсего образцов: {len(X)}, классов: {len(set(y))}")
@@ -165,11 +165,14 @@ def main():
 
     clf.fit(X, y_enc)
 
-    model_path = Path(args.model_out)
-    joblib.dump({"model": clf, "label_encoder": le}, model_path)
-    print(f" Модель сохранена: {model_path}")
+    model_out = args.model_out or "leaf_model.pkl"
+    zip_out = args.zip_out or "augmented_dataset.zip"
 
-    zip_path = Path(args.zip_out)
+    model_path = Path(model_out)
+    joblib.dump({"model": clf, "label_encoder": le}, model_path)
+    print(f"Модель сохранена: {model_path}")
+
+    zip_path = Path(zip_out)
     save_augmented_to_zip(source_path, zip_path)
 
     print("\nОбучение завершено!")
